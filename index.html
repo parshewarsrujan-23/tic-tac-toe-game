@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tic-Tac-Toe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Outfit:wght@200;400;600;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/htm@3/dist/htm.umd.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Outfit', 'sans-serif'],
+                        body: ['Space Grotesk', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #08080d;
+            --surface: rgba(255,255,255,0.035);
+            --surface-hover: rgba(255,255,255,0.07);
+            --x-color: #FF6B35;
+            --o-color: #00E5A0;
+            --muted: #5e5e70;
+            --light: #E8E8ED;
+            --border: rgba(255,255,255,0.07);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: var(--bg);
+            color: var(--light);
+            font-family: 'Space Grotesk', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated background blobs */
+        .blob {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(110px);
+            opacity: 0.1;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .blob-1 {
+            width: 420px; height: 420px;
+            background: var(--x-color);
+            top: -120px; left: -120px;
+            animation: blobA 26s ease-in-out infinite;
+        }
+        .blob-2 {
+            width: 380px; height: 380px;
+            background: var(--o-color);
+            bottom: -100px; right: -100px;
+            animation: blobB 22s ease-in-out infinite;
+        }
+        .blob-3 {
+            width: 260px; height: 260px;
+            background: #E8A838;
+            top: 45%; left: 55%;
+            animation: blobC 30s ease-in-out infinite;
+        }
+        @keyframes blobA {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(120px, 100px) scale(1.15); }
+            66% { transform: translate(-40px, 140px) scale(0.9); }
+        }
+        @keyframes blobB {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(-90px, -70px) scale(1.1); }
+            66% { transform: translate(70px, -110px) scale(0.88); }
+        }
+        @keyframes blobC {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-30%, -65%) scale(1.25); }
+        }
+
+        /* Subtle grid texture */
+        .grid-texture {
+            background-image:
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+
+        /* SVG mark draw animations */
+        .x-line {
+            stroke-dasharray: 85;
+            stroke-dashoffset: 85;
+            animation: drawStroke 0.28s ease forwards;
+        }
+        .x-line-delay {
+            stroke-dasharray: 85;
+            stroke-dashoffset: 85;
+            animation: drawStroke 0.28s ease 0.13s forwards;
+        }
+        .o-arc {
+            stroke-dasharray: 195;
+            stroke-dashoffset: 195;
+            animation: drawStroke 0.38s ease forwards;
+        }
+        @keyframes drawStroke {
+            to { stroke-dashoffset: 0; }
+        }
+
+        /* Win line animation */
+        .win-stroke {
+            stroke-dasharray: 600;
+            stroke-dashoffset: 600;
+            animation: drawWin 0.45s ease 0.18s forwards;
+        }
+        @keyframes drawWin {
+            to { stroke-dashoffset: 0; }
+        }
+
+        /* Cell hover ghost marks */
+        .ghost-x:hover .gx { opacity: 0.13; }
+        .ghost-o:hover .go { opacity: 0.13; }
+        .gx, .go { opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+
+        /* Win cell pulse */
+        .cell-win {
+            animation: cellGlow 1.2s ease-in-out infinite alternate;
+        }
+        @keyframes cellGlow {
+            from { box-shadow: inset 0 0 15px rgba(255,255,255,0.02); }
+            to   { box-shadow: inset 0 0 28px rgba(255,255,255,0.07); }
+        }
+
+        /* Screen fade-in */
+        .screen-enter {
+            animation: screenIn 0.45s ease forwards;
+        }
+        @keyframes screenIn {
+            from { opacity: 0; transform: translateY(18px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Mode cards */
+        .mode-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+        }
+        .mode-card:hover {
+            transform: translateY(-8px) scale(1.01);
+            box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+        }
+
+        /* Buttons */
+        .btn-hot {
+            background: linear-gradient(135deg, var(--x-color), #d4511a);
+            transition: all 0.25s ease;
+        }
+        .btn-hot:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 32px rgba(255,107,53,0.28);
+        }
+        .btn-hot:active { transform: translateY(0); }
+
+        .btn-ghost {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            transition: all 0.25s ease;
+        }
+        .btn-ghost:hover {
+            background: var(--surface-hover);
+            border-color: rgba(255,255,255,0.14);
+            transform: translateY(-2px);
+        }
+
+        /* Score cards */
+        .score-pill {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(12px);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        /* AI thinking dots */
+        .dots span {
+            display: inline-block;
+            animation: dotBounce 1.4s ease-in-out infinite;
+        }
+        .dots span:nth-child(2) { animation-delay: 0.18s; }
+        .dots span:nth-child(3) { animation-delay: 0.36s; }
+        @keyframes dotBounce {
+            0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+            40% { opacity: 1; transform: translateY(-5px); }
+        }
+
+        /* Confetti */
+        .confetti {
+            position: fixed;
+            pointer-events: none;
+            z-index: 200;
+            animation: confettiDrop var(--dur, 3s) ease-in var(--delay, 0s) forwards;
+        }
+        @keyframes confettiDrop {
+            0%   { opacity: 1; transform: translateY(-30px) rotate(0deg) scale(1); }
+            100% { opacity: 0; transform: translateY(105vh) rotate(var(--spin, 720deg)) scale(0.6); }
+        }
+
+        /* Toast */
+        .toast-enter { animation: toastUp 0.35s ease forwards; }
+        @keyframes toastUp {
+            from { opacity: 0; transform: translate(-50%, 16px) scale(0.96); }
+            to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+
+        /* Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body class="grid-texture">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div id="root"></div>
+
+    <script>
+        const html = htm.bind(React.createElement);
+        const { useState, useEffect, useCallback, useRef } = React;
+
+        /* ===================== GAME LOGIC ===================== */
+
+        const COMBOS = [
+            [0,1,2],[3,4,5],[6,7,8],
+            [0,3,6],[1,4,7],[2,5,8],
+            [0,4,8],[2,4,6]
+        ];
+
+        /* Normalised line endpoints for each win combo (in a 0-3 grid) */
+        const LINE_MAP = {
+            '0,1,2': {x1:.5,y1:.5,x2:2.5,y2:.5},
+            '3,4,5': {x1:.5,y1:1.5,x2:2.5,y2:1.5},
+            '6,7,8': {x1:.5,y1:2.5,x2:2.5,y2:2.5},
+            '0,3,6': {x1:.5,y1:.5,x2:.5,y2:2.5},
+            '1,4,7': {x1:1.5,y1:.5,x2:1.5,y2:2.5},
+            '2,5,8': {x1:2.5,y1:.5,x2:2.5,y2:2.5},
+            '0,4,8': {x1:.5,y1:.5,x2:2.5,y2:2.5},
+            '2,4,6': {x1:2.5,y1:.5,x2:.5,y2:2.5},
+        };
+
+        function evaluate(board) {
+            for (const [a,b,c] of COMBOS) {
+                if (board[a] && board[a]===board[b] && board[a]===board[c]) return board[a];
+            }
+            return board.every(v=>v!==null) ? 'draw' : null;
+        }
+
+        /* Minimax with alpha-beta pruning */
+        function minimax(board, depth, isMax, alpha, beta) {
+            const res = evaluate(board);
+            if (res === 'O') return 10 - depth;
+            if (res === 'X') return depth - 10;
+            if (res === 'draw') return 0;
+
+            if (isMax) {
+                let best = -Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (!board[i]) {
+                        board[i] = 'O';
+                        best = Math.max(best, minimax(board, depth+1, false, alpha, beta));
+                        board[i] = null;
+                        alpha = Math.max(alpha, best);
+                        if (beta <= alpha) break;
+                    }
+                }
+                return best;
+            } else {
+                let best = Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (!board[i]) {
+                        board[i] = 'X';
+                        best = Math.min(best, minimax(board, depth+1, true, alpha, beta));
+                        board[i] = null;
+                        beta = Math.min(beta, best);
+                        if (beta <= alpha) break;
+                    }
+                }
+                return best;
+            }
+        }
+
+        function bestMove(board) {
+            let score = -Infinity, move = -1;
+            for (let i = 0; i < 9; i++) {
+                if (!board[i]) {
+                    board[i] = 'O';
+                    const s = minimax(board, 0, false, -Infinity, Infinity);
+                    board[i] = null;
+                    if (s > score) { score = s; move = i; }
+                }
+            }
+            return move;
+        }
+
+        function findWinCombo(board) {
+            for (const combo of COMBOS) {
+                const [a,b,c] = combo;
+                if (board[a] && board[a]===board[b] && board[a]===board[c]) return combo;
+            }
+            return null;
+        }
+
+        /* ===================== SVG MARKS ===================== */
+
+        function MarkX({size}) {
+            const s = size || '55%';
+            return html`<svg viewBox="0 0 100 100" style=${{width:s,height:s}}>
+                <line class="x-line" x1="22" y1="22" x2="78" y2="78" stroke="var(--x-color)" stroke-width="10" stroke-linecap="round"/>
+                <line class="x-line-delay" x1="78" y1="22" x2="22" y2="78" stroke="var(--x-color)" stroke-width="10" stroke-linecap="round"/>
+            </svg>`;
+        }
+
+        function MarkO({size}) {
+            const s = size || '55%';
+            return html`<svg viewBox="0 0 100 100" style=${{width:s,height:s}}>
+                <circle class="o-arc" cx="50" cy="50" r="31" stroke="var(--o-color)" stroke-width="10" fill="none" stroke-linecap="round"/>
+            </svg>`;
+        }
+
+        /* Ghost hover marks */
+        function GhostX() {
+            return html`<svg viewBox="0 0 100 100" class="gx absolute inset-0" style=${{width:'100%',height:'100%'}}>
+                <line x1="22" y1="22" x2="78" y2="78" stroke="var(--x-color)" stroke-width="10" stroke-linecap="round"/>
+                <line x1="78" y1="22" x2="22" y2="78" stroke="var(--x-color)" stroke-width="10" stroke-linecap="round"/>
+            </svg>`;
+        }
+        function GhostO() {
+            return html`<svg viewBox="0 0 100 100" class="go absolute inset-0" style=${{width:'100%',height:'100%'}}>
+                <circle cx="50" cy="50" r="31" stroke="var(--o-color)" stroke-width="10" fill="none" stroke-linecap="round"/>
+            </svg>`;
+        }
+
+        /* ===================== COMPONENTS ===================== */
+
+        function Cell({value, idx, onPlay, turn, locked, winCombo}) {
+            const isWin = winCombo && winCombo.includes(idx);
+            const canHover = !locked && !value;
+            const cls = [
+                'relative flex items-center justify-center rounded-2xl cursor-pointer transition-colors duration-150',
+                canHover ? (turn==='X' ? 'ghost-x' : 'ghost-o') : '',
+                isWin ? 'cell-win' : '',
+            ].filter(Boolean).join(' ');
+
+            return html`<button
+                onClick=${()=>onPlay(idx)}
+                class=${cls}
+                style=${{
+                    background: 'var(--surface)',
+                    border: isWin ? '1px solid rgba(255,255,255,0.18)' : '1px solid var(--border)',
+                }}
+                disabled=${locked || !!value}
+                aria-label=${'Cell '+(idx+1)+', '+(value||'empty')}
+            >
+                ${!value && canHover && turn==='X' && html`<${GhostX}/>`}
+                ${!value && canHover && turn==='O' && html`<${GhostO}/>`}
+                ${value==='X' && html`<${MarkX}/>`}
+                ${value==='O' && html`<${MarkO}/>`}
+            </button>`;
+        }
+
+        function WinLine({combo, size}) {
+            const c = LINE_MAP[combo.join(',')];
+            if (!c) return null;
+            const k = size / 3;
+            return html`<svg class="absolute inset-0 pointer-events-none" viewBox=${'0 0 '+size+' '+size}
+                    style=${{width:size,height:size}}>
+                <line class="win-stroke"
+                    x1=${c.x1*k} y1=${c.y1*k} x2=${c.x2*k} y2=${c.y2*k}
+                    stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linecap="round"/>
+            </svg>`;
+        }
+
+        function ScorePill({label, val, color, active}) {
+            return html`<div class="score-pill rounded-xl px-4 py-2.5 text-center flex-1"
+                style=${{
+                    borderColor: active ? color : 'var(--border)',
+                    boxShadow: active ? '0 0 22px '+color+'1a' : 'none',
+                }}>
+                <div class="text-[10px] uppercase tracking-[0.15em] mb-0.5" style=${{color:'var(--muted)'}}>${label}</div>
+                <div class="text-2xl font-bold font-display" style=${{color}}>${val}</div>
+            </div>`;
+        }
+
+        function ConfettiBurst() {
+            useEffect(()=>{
+                const colors = ['#FF6B35','#00E5A0','#FFD700','#FF4081','#00BCD4','#E8A838'];
+                const els = [];
+                for (let i=0;i<55;i++){
+                    const d = document.createElement('div');
+                    d.className = 'confetti';
+                    d.style.left = Math.random()*100+'vw';
+                    d.style.width = (Math.random()*9+4)+'px';
+                    d.style.height = (Math.random()*9+4)+'px';
+                    d.style.background = colors[Math.floor(Math.random()*colors.length)];
+                    d.style.borderRadius = Math.random()>0.5?'50%':'2px';
+                    d.style.setProperty('--dur',(Math.random()*2+2.2)+'s');
+                    d.style.setProperty('--delay',(Math.random()*0.6)+'s');
+                    d.style.setProperty('--spin',(Math.random()*1080-360)+'deg');
+                    document.body.appendChild(d);
+                    els.push(d);
+                }
+                return ()=>els.forEach(e=>e.remove());
+            },[]);
+            return null;
+        }
+
+        function Toast({msg, show, hide}) {
+            useEffect(()=>{
+                if(show){const t=setTimeout(hide,2400);return ()=>clearTimeout(t);}
+            },[show]);
+            if(!show) return null;
+            return html`<div class="toast-enter fixed bottom-7 left-1/2 px-6 py-3 rounded-2xl z-50"
+                style=${{background:'rgba(255,255,255,0.08)',backdropFilter:'blur(24px)',border:'1px solid var(--border)'}}>
+                <span class="text-sm font-medium">${msg}</span>
+            </div>`;
+        }
+
+        /* ===================== MENU SCREEN ===================== */
+
+        function Menu({pick}) {
+            return html`<div class="screen-enter flex flex-col items-center justify-center min-h-screen px-5 relative z-10">
+                <div class="text-center mb-14">
+                    <div class="flex items-center justify-center gap-5 mb-7">
+                        <div style=${{width:52,height:52}}><${MarkX} size="100%"/></div>
+                        <div style=${{width:52,height:52}}><${MarkO} size="100%"/></div>
+                    </div>
+                    <h1 class="text-5xl sm:text-7xl font-display font-black tracking-tight mb-3" style=${{lineHeight:1.05}}>
+                        Tic Tac Toe
+                    </h1>
+                    <p class="text-base sm:text-lg" style=${{color:'var(--muted)'}}>Choose your battleground</p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-4 w-full max-w-xl">
+                    <button onClick=${()=>pick('single')}
+                        class="mode-card flex-1 p-6 rounded-2xl text-left cursor-pointer group"
+                        style=${{background:'var(--surface)',border:'1px solid var(--border)'}}
+                        onMouseEnter=${e=>e.currentTarget.style.borderColor='var(--x-color)'}
+                        onMouseLeave=${e=>e.currentTarget.style.borderColor='var(--border)'}>
+                        <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+                             style=${{background:'rgba(255,107,53,0.1)'}}>
+                            <i class="fas fa-microchip text-xl" style=${{color:'var(--x-color)'}}></i>
+                        </div>
+                        <h2 class="text-xl font-display font-bold mb-2">Single Player</h2>
+                        <p class="text-sm leading-relaxed" style=${{color:'var(--muted)'}}>
+                            Face the unbeatable AI powered by the Minimax algorithm with alpha-beta pruning
+                        </p>
+                        <div class="mt-4 flex items-center gap-2 text-xs font-semibold" style=${{color:'var(--x-color)'}}>
+                            <span>Play Now</span>
+                            <i class="fas fa-arrow-right text-[10px] transition-transform group-hover:translate-x-1"></i>
+                        </div>
+                    </button>
+
+                    <button onClick=${()=>pick('multi')}
+                        class="mode-card flex-1 p-6 rounded-2xl text-left cursor-pointer group"
+                        style=${{background:'var(--surface)',border:'1px solid var(--border)'}}
+                        onMouseEnter=${e=>e.currentTarget.style.borderColor='var(--o-color)'}
+                        onMouseLeave=${e=>e.currentTarget.style.borderColor='var(--border)'}>
+                        <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+                             style=${{background:'rgba(0,229,160,0.1)'}}>
+                            <i class="fas fa-user-group text-xl" style=${{color:'var(--o-color)'}}></i>
+                        </div>
+                        <h2 class="text-xl font-display font-bold mb-2">Multiplayer</h2>
+                        <p class="text-sm leading-relaxed" style=${{color:'var(--muted)'}}>
+                            Pass and play with a friend on the same device, take turns on each move
+                        </p>
+                        <div class="mt-4 flex items-center gap-2 text-xs font-semibold" style=${{color:'var(--o-color)'}}>
+                            <span>Play Now</span>
+                            <i class="fas fa-arrow-right text-[10px] transition-transform group-hover:translate-x-1"></i>
+                        </div>
+                    </button>
+                </div>
+
+                <p class="mt-16 text-[11px] tracking-[0.2em] uppercase" style=${{color:'var(--muted)'}}>
+                    Built with React &amp; Tailwind CSS
+                </p>
+            </div>`;
+        }
+
+        /* ===================== GAME SCREEN ===================== */
+
+        function Game({mode, back}) {
+            const [board, setBoard] = useState(Array(9).fill(null));
+            const [turn, setTurn] = useState('X');
+            const [scores, setScores] = useState({X:0,O:0,D:0});
+            const [result, setResult] = useState(null);   // null | 'X' | 'O' | 'draw'
+            const [wCombo, setWCombo] = useState(null);
+            const [thinking, setThinking] = useState(false);
+            const [confetti, setConfetti] = useState(false);
+            const [toast, setToast] = useState({on:false,msg:''});
+            const [moves, setMoves] = useState(0);
+            const bRef = useRef(null);
+            const [bSize, setBSize] = useState(360);
+
+            /* Measure board for win-line SVG */
+            useEffect(()=>{
+                const measure=()=>{
+                    if(bRef.current) setBSize(bRef.current.offsetWidth);
+                };
+                measure();
+                window.addEventListener('resize',measure);
+                return ()=>window.removeEventListener('resize',measure);
+            },[]);
+
+            const toast_ = useCallback((m)=>setToast({on:true,msg:m}),[]);
+            const hideToast = useCallback(()=>setToast({on:false,msg:''}),[]);
+
+            /* Process a move (shared by human & AI) */
+            const applyMove = useCallback((idx, player, brd) => {
+                const nb = [...brd];
+                nb[idx] = player;
+                setBoard(nb);
+                setMoves(m=>m+1);
+
+                const w = findWinCombo(nb);
+                if (w) {
+                    setResult(player);
+                    setWCombo(w);
+                    setScores(s=>({...s,[player]:s[player]+1}));
+                    const name = mode==='single'&&player==='O'?'AI':('Player '+player);
+                    toast_(name+' wins!');
+                    if(!(mode==='single'&&player==='O')) setConfetti(true);
+                    return true;
+                }
+                if (nb.every(v=>v!==null)) {
+                    setResult('draw');
+                    setScores(s=>({...s,D:s.D+1}));
+                    toast_("It's a draw!");
+                    return true;
+                }
+                return false;
+            },[mode,toast_]);
+
+            /* Human click */
+            const onPlay = useCallback((idx)=>{
+                if(board[idx]||result||thinking) return;
+                const ended = applyMove(idx, turn, board);
+                if(!ended){
+                    const next = turn==='X'?'O':'X';
+                    setTurn(next);
+                    if(mode==='single'&&next==='O') setThinking(true);
+                }
+            },[board,turn,result,thinking,mode,applyMove]);
+
+            /* AI move */
+            useEffect(()=>{
+                if(mode!=='single'||turn!=='O'||result) return;
+                const t = setTimeout(()=>{
+                    const mv = bestMove([...board]);
+                    if(mv!==-1){
+                        const ended = applyMove(mv,'O',board);
+                        if(!ended) setTurn('X');
+                    }
+                    setThinking(false);
+                },420);
+                return ()=>clearTimeout(t);
+            },[turn,mode,result,board,applyMove]);
+
+            const reset = useCallback(()=>{
+                setBoard(Array(9).fill(null));
+                setTurn('X');
+                setResult(null);
+                setWCombo(null);
+                setThinking(false);
+                setConfetti(false);
+                setMoves(0);
+            },[]);
+
+            const resetAll = useCallback(()=>{
+                setScores({X:0,O:0,D:0});
+                reset();
+            },[reset]);
+
+            /* Status text */
+            let statusText, statusClr;
+            if(result==='draw'){ statusText="It's a draw!"; statusClr='var(--muted)'; }
+            else if(result){
+                const n = mode==='single'&&result==='O'?'AI':('Player '+result);
+                statusText=n+' wins!'; statusClr=result==='X'?'var(--x-color)':'var(--o-color)';
+            } else if(thinking){
+                statusClr='var(--o-color)';
+                statusText=html`<span class="dots">AI thinking<span>.</span><span>.</span><span>.</span></span>`;
+            } else {
+                const n = mode==='single'&&turn==='O'?'AI':('Player '+turn);
+                statusText=n+"'s turn";
+                statusClr=turn==='X'?'var(--x-color)':'var(--o-color)';
+            }
+
+            return html`<div class="screen-enter flex flex-col items-center min-h-screen px-4 py-6 sm:py-8 relative z-10">
+                ${confetti && html`<${ConfettiBurst}/>`}
+                <${Toast} msg=${toast.msg} show=${toast.on} hide=${hideToast}/>
+
+                <!-- Header bar -->
+                <div class="w-full max-w-md flex items-center justify-between mb-7">
+                    <button onClick=${back} class="btn-ghost px-4 py-2 rounded-xl text-sm cursor-pointer flex items-center gap-2"
+                            style=${{color:'var(--muted)'}}>
+                        <i class="fas fa-chevron-left text-xs"></i><span>Menu</span>
+                    </button>
+                    <span class="text-xs font-semibold px-3.5 py-1.5 rounded-lg tracking-wide"
+                        style=${{
+                            background: mode==='single'?'rgba(255,107,53,0.1)':'rgba(0,229,160,0.1)',
+                            color: mode==='single'?'var(--x-color)':'var(--o-color)',
+                        }}>
+                        ${mode==='single'?'VS AI':'LOCAL MATCH'}
+                    </span>
+                </div>
+
+                <!-- Scoreboard -->
+                <div class="flex gap-2.5 mb-7 w-full max-w-md">
+                    <${ScorePill} label=${mode==='single'?'You (X)':'Player X'} val=${scores.X}
+                        color="var(--x-color)" active=${turn==='X'&&!result}/>
+                    <${ScorePill} label="Draws" val=${scores.D}
+                        color="var(--muted)" active=${false}/>
+                    <${ScorePill} label=${mode==='single'?'AI (O)':'Player O'} val=${scores.O}
+                        color="var(--o-color)" active=${turn==='O'&&!result}/>
+                </div>
+
+                <!-- Status -->
+                <div class="mb-5 text-lg font-display font-semibold h-7 flex items-center" style=${{color:statusClr}}
+                     key=${String(result)+turn}>
+                    ${statusText}
+                </div>
+
+                <!-- Board -->
+                <div class="relative mb-8 w-full max-w-[360px] aspect-square" ref=${bRef}>
+                    <div class="grid grid-cols-3 gap-2.5 sm:gap-3 w-full h-full">
+                        ${board.map((v,i)=>html`<${Cell} key=${i} value=${v} idx=${i}
+                            onPlay=${onPlay} turn=${turn}
+                            locked=${result!==null||thinking} winCombo=${wCombo}/>`)}
+                    </div>
+                    ${wCombo && html`<${WinLine} combo=${wCombo} size=${bSize}/>`}
+                </div>
+
+                <!-- Controls -->
+                <div class="flex gap-3">
+                    <button onClick=${reset} class="btn-hot px-6 py-3 rounded-xl text-sm font-semibold text-white cursor-pointer">
+                        <i class="fas fa-arrow-rotate-right mr-2 text-xs"></i>New Round
+                    </button>
+                    <button onClick=${resetAll} class="btn-ghost px-5 py-3 rounded-xl text-sm font-medium cursor-pointer"
+                            style=${{color:'var(--muted)'}}>
+                        <i class="fas fa-rotate mr-2 text-xs"></i>Reset All
+                    </button>
+                </div>
+
+                <!-- Move counter -->
+                <p class="mt-7 text-[11px] tracking-[0.18em] uppercase" style=${{color:'var(--muted)'}}>
+                    Move ${moves} / 9
+                </p>
+            </div>`;
+        }
+
+        /* ===================== APP ROOT ===================== */
+
+        function App(){
+            const [view, setView] = useState('menu');
+            const [mode, setMode] = useState(null);
+
+            const pick = useCallback((m)=>{ setMode(m); setView('game'); },[]);
+            const back = useCallback(()=>{ setView('menu'); setMode(null); },[]);
+
+            return html`<div class="relative min-h-screen">
+                ${view==='menu'  && html`<${Menu} pick=${pick}/>`}
+                ${view==='game'  && html`<${Game} mode=${mode} back=${back}/>`}
+            </div>`;
+        }
+
+        ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+    </script>
+</body>
+</html>
